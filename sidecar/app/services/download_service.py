@@ -1,16 +1,46 @@
 import os
-import asyncio
+import re
 from typing import Any, Callable, Dict, Optional, Tuple
 import yt_dlp
 
 
-def get_video_info(url: str) -> Dict[str, Any]:
-    """Extracts metadata from a video URL without downloading."""
-    ydl_opts = {
+DEFAULT_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+)
+
+
+def get_base_ydl_options() -> Dict[str, Any]:
+    """Returns resilient base options for yt-dlp to avoid HTTP 403 Forbidden."""
+    return {
         "quiet": True,
         "no_warnings": True,
-        "skip_download": True,
+        "nocheckcertificate": True,
+        "geo_bypass": True,
+        "retries": 3,
+        "fragment_retries": 3,
+        "http_headers": {
+            "User-Agent": DEFAULT_USER_AGENT,
+            "Accept": "*/*",
+            "Accept-Language": "en-US,en;q=0.9,vi;q=0.8,zh-CN;q=0.7",
+            "Sec-Fetch-Mode": "navigate",
+        },
+        "extractor_args": {
+            "youtube": {
+                "player_client": ["ios", "android", "mweb", "web"],
+            },
+            "tiktok": {
+                "app_version": "20.2.1",
+            },
+        },
     }
+
+
+def get_video_info(url: str) -> Dict[str, Any]:
+    """Extracts metadata from a video URL without downloading."""
+    ydl_opts = get_base_ydl_options()
+    ydl_opts["skip_download"] = True
+
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=False)
         return {
@@ -29,11 +59,11 @@ def download_video(
     progress_callback: Optional[Callable[[float, str], None]] = None,
 ) -> Tuple[str, Dict[str, Any]]:
     """
-    Downloads a video from URL to the target directory.
+    Downloads a video from URL to the target directory with anti-403 retry strategy.
     Returns (downloaded_video_filepath, metadata_dict).
     """
     os.makedirs(output_dir, exist_ok=True)
-    out_template = os.path.join(output_dir, f"{job_id}_%(title).50s.%(ext)s")
+    out_template = os.path.join(output_dir, f"{job_id}_video.%(ext)s")
 
     def ydl_hook(d: Dict[str, Any]) -> None:
         if progress_callback and d.get("status") == "downloading":
@@ -48,28 +78,56 @@ def download_video(
         elif progress_callback and d.get("status") == "finished":
             progress_callback(100.0, "Tải video hoàn tất, chuẩn bị trích xuất âm thanh...")
 
-    ydl_opts = {
-        "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+    ydl_opts = get_base_ydl_options()
+    ydl_opts.update({
+        "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/bestvideo+bestaudio/best",
         "outtmpl": out_template,
-        "quiet": True,
-        "no_warnings": True,
         "progress_hooks": [ydl_hook],
         "merge_output_format": "mp4",
-    }
+    })
 
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=True)
-        filename = ydl.prepare_filename(info)
-        # In case merge changed extension to mp4
-        base, _ = os.path.splitext(filename)
-        if os.path.exists(f"{base}.mp4"):
-            filename = f"{base}.mp4"
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            filename = ydl.prepare_filename(info)
+            base, _ = os.path.splitext(filename)
+            if os.path.exists(f"{base}.mp4"):
+                filename = f"{base}.mp4"
 
-        meta = {
-            "title": info.get("title", "Untitled Video"),
-            "duration": float(info.get("duration", 0.0) or 0.0),
-            "thumbnail": info.get("thumbnail"),
-            "uploader": info.get("uploader", "Unknown"),
-            "filepath": os.path.abspath(filename),
-        }
-        return os.path.abspath(filename), meta
+            meta = {
+                "title": info.get("title", "Untitled Video"),
+                "duration": float(info.get("duration", 0.0) or 0.0),
+                "thumbnail": info.get("thumbnail"),
+                "uploader": info.get("uploader", "Unknown"),
+                "filepath": os.path.abspath(filename),
+            }
+            return os.path.abspath(filename), meta
+    except Exception as first_err:
+        # Fallback with generic stream format if first attempt encounters format/client restriction
+        print(f"[download_service] First download attempt failed ({first_err}), retrying with fallback format...")
+        if progress_callback:
+            progress_callback(15.0, "Đang thử lại với luồng tương thích thay thế...")
+
+        fallback_opts = get_base_ydl_options()
+        fallback_opts.update({
+            "format": "best",
+            "outtmpl": out_template,
+            "progress_hooks": [ydl_hook],
+        })
+        with yt_dlp.YoutubeDL(fallback_opts) as ydl_fallback:
+            info = ydl_fallback.extract_info(url, download=True)
+            filename = ydl_fallback.prepare_filename(info)
+            base, _ = os.path.splitext(filename)
+            for ext in [".mp4", ".mkv", ".webm"]:
+                if os.path.exists(f"{base}{ext}"):
+                    filename = f"{base}{ext}"
+                    break
+
+            meta = {
+                "title": info.get("title", "Untitled Video"),
+                "duration": float(info.get("duration", 0.0) or 0.0),
+                "thumbnail": info.get("thumbnail"),
+                "uploader": info.get("uploader", "Unknown"),
+                "filepath": os.path.abspath(filename),
+            }
+            return os.path.abspath(filename), meta
