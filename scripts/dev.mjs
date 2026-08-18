@@ -164,18 +164,20 @@ function stopService(serviceId) {
 function render() {
   if (isExiting) return;
 
-  const cols = Math.max(60, process.stdout.columns || 100);
+  const cols = Math.max(70, process.stdout.columns || 100);
   const rows = Math.max(16, process.stdout.rows || 30);
 
-  const availableRows = rows - 3;
+  // Top header: 1 row, Bottom footer: 2 rows
+  const availableRows = rows - 4;
   const panelHeight = Math.floor(availableRows / 2);
 
   let output = "\x1b[H"; // Move cursor to (0,0)
 
-  // Header Bar
-  const title = " ⚡ VidTranslate Dev Runner ";
-  const help = " [↑/↓] Chọn cửa sổ | [r] Restart tiến trình này | [c] Xóa log | [Ctrl+C] Thoát ";
-  output += `\x1b[44m\x1b[37m\x1b[1m${title.padEnd(Math.max(0, cols - help.length))}${help}\x1b[0m\n`;
+  // Top Header Bar
+  const title = " ⚡ VidTranslate Dev Runner (Split Dashboard) ";
+  const activeSrvName = SERVICES[activeIndex].id.toUpperCase();
+  const topInfo = ` [Đang chọn: ${activeSrvName}] `;
+  output += `\x1b[44m\x1b[37m\x1b[1m${title.padEnd(Math.max(0, cols - topInfo.length))}${topInfo}\x1b[0m\n`;
 
   SERVICES.forEach((srv, idx) => {
     const isActive = activeIndex === idx;
@@ -190,10 +192,10 @@ function render() {
         ? "\x1b[33m⟳ RESTARTING...\x1b[0m"
         : "\x1b[31m■ STOPPED\x1b[0m";
 
-    const focusBadge = isActive ? " \x1b[30m\x1b[43m ĐANG CHỌN (Bấm 'r' để Restart riêng) \x1b[0m" : "";
+    const focusBadge = isActive ? " \x1b[30m\x1b[43m ● ACTIVE (Bấm 'r' để Restart) \x1b[0m" : "";
 
     const header = ` ${srv.name} [${statusBadge}]${focusBadge}`;
-    output += `${borderCol}┌─${header} ${"─".repeat(Math.max(0, cols - 40))}\x1b[0m\n`;
+    output += `${borderCol}┌─${header} ${"─".repeat(Math.max(0, cols - 45))}\x1b[0m\n`;
 
     const contentRows = Math.max(2, panelHeight - 2);
     const offset = scrollOffsets[srv.id];
@@ -212,6 +214,13 @@ function render() {
 
     output += `${borderCol}└${"─".repeat(Math.max(0, cols - 2))}┘\x1b[0m\n`;
   });
+
+  // Bottom Interactive Guide Bar
+  const footerTitle = " ⌨ PHÍM TẮT: ";
+  const footerHelp =
+    "[↑/↓/Tab] Chọn ô  |  [r] Restart ô này  |  [x] Dừng  |  [s] Chạy lại  |  [c] Xóa log  |  [a] Restart cả 2  |  [PgUp/PgDn] Cuộn  |  [Ctrl+C] Thoát";
+  const fullFooter = `${footerTitle}${footerHelp}`;
+  output += `\x1b[100m\x1b[97m\x1b[1m${fullFooter.padEnd(cols)}\x1b[0m`;
 
   process.stdout.write(output);
 }
