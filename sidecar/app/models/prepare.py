@@ -14,4 +14,8 @@ class PrepareResponse(BaseModel):
     audio_path: str = Field(..., description="Absolute path to generated 16kHz mono WAV file")
     video_path: str = Field(..., description="Absolute path to downloaded/original video file")
     duration: float = Field(..., description="Duration of the audio in seconds")
+    title: Optional[str] = Field(None, description="Title of the video if downloaded from URL")
+    width: Optional[int] = Field(None, description="Video width in pixels")
+    height: Optional[int] = Field(None, description="Video height in pixels")
+    fps: Optional[float] = Field(None, description="Video frames per second")
     message: Optional[str] = None

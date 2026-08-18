@@ -7,20 +7,38 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Node / Next.js / TypeScript
 node_modules
 dist
 dist-ssr
 .next
 out
 *.local
+*.tsbuildinfo
 
-# Python
+# Tauri / Rust
+src-tauri/target/
+
+# Python / Sidecar
 __pycache__/
 *.py[cod]
 *$py.class
 .venv/
 env/
 venv/
+temp/
+sidecar/build/
+sidecar/dist/
+
+# Models & Media Assets
+models/
+*.bin
+*.pt
+test-assets/
+
+# Environment files
+.env
+.env*.local
 
 # Editor directories and files
 .vscode/*
