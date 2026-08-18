@@ -3,7 +3,8 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "dev:all": "node scripts/dev.mjs",
+    "dev:all": "mprocs",
+    "dev:mjs": "node scripts/dev.mjs",
     "dev": "next dev",
     "sidecar": "python -m uvicorn sidecar.app.main:app --host 127.0.0.1 --port 8000 --reload",
     "build": "next build",
@@ -28,6 +29,7 @@
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "autoprefixer": "^10.5.4",
+    "mprocs": "^0.9.6",
     "postcss": "^8.5.26",
     "tailwindcss": "^3.4.19",
     "typescript": "^5.8.2"
