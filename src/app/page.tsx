@@ -1,55 +1,71 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { sidecarApi } from "@/lib/api/sidecarClient";
+import React, { useEffect } from "react";
+import { Header } from "@/components/Header";
+import { PipelineStepper } from "@/components/PipelineStepper";
+import { StepPrepare } from "@/components/StepPrepare";
+import { StepTranscribe } from "@/components/StepTranscribe";
+import { StepPlaceholder } from "@/components/StepPlaceholder";
+import { usePipelineStore } from "@/stores/usePipelineStore";
+import { sidecarApi, ProgressMessage } from "@/lib/api/sidecarClient";
 
 export default function Home() {
-  const [sidecarStatus, setSidecarStatus] = useState<string>("Checking...");
+  const { currentStep, setProcessing, setError } = usePipelineStore();
 
+  // Establish live WebSocket connection to sidecar for progress streaming
   useEffect(() => {
-    sidecarApi
-      .checkHealth()
-      .then(() => setSidecarStatus("Online (Connected)"))
-      .catch(() => setSidecarStatus("Offline (Check port 8000)"));
-  }, []);
+    const unsubscribe = sidecarApi.subscribeProgress((msg: ProgressMessage) => {
+      if (msg.status === "failed") {
+        setError(msg.message);
+      } else if (msg.status === "completed") {
+        setProcessing(false, 100, msg.message);
+      } else {
+        setProcessing(true, msg.progress, msg.message);
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [setProcessing, setError]);
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-      <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center space-y-4 shadow-xl">
-        <h1 className="text-2xl font-bold text-white tracking-tight">
-          ⚡ PowerOutlet Desktop
-        </h1>
-        <p className="text-sm text-slate-400">
-          Core skeleton & dependencies successfully initialized.
-        </p>
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col antialiased selection:bg-blue-500/30 selection:text-blue-200">
+      {/* Top App Header */}
+      <Header />
 
-        <div className="p-4 bg-slate-950 rounded-xl border border-slate-800/80 text-xs text-left space-y-2 font-mono">
-          <div className="flex justify-between">
-            <span className="text-slate-400">Frontend:</span>
-            <span className="text-blue-400">Next.js + TypeScript + Tailwind</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-slate-400">State:</span>
-            <span className="text-indigo-400">Zustand</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-slate-400">Desktop Shell:</span>
-            <span className="text-emerald-400">Tauri v2 (Rust)</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-slate-400">Sidecar API:</span>
-            <span
-              className={
-                sidecarStatus.includes("Online")
-                  ? "text-emerald-400"
-                  : "text-amber-400"
-              }
-            >
-              {sidecarStatus}
-            </span>
-          </div>
-        </div>
-      </div>
-    </main>
+      {/* Pipeline 5-Step Navigation */}
+      <PipelineStepper />
+
+      {/* Main Active Step Content */}
+      <main className="flex-1 p-6 overflow-y-auto">
+        {currentStep === "prepare" && <StepPrepare />}
+        {currentStep === "transcribe" && <StepTranscribe />}
+        {currentStep === "translate" && (
+          <StepPlaceholder
+            stepNumber={3}
+            title="Dịch thuật thông minh (LLM Translation)"
+            description="Module dịch thuật ngữ cảnh theo từng segment (OpenAI / Claude / Gemini / Google Translate) sẽ được kích hoạt trong Phase 2."
+            prevStep="transcribe"
+          />
+        )}
+        {currentStep === "tts" && (
+          <StepPlaceholder
+            stepNumber={4}
+            title="Lồng tiếng Audio Đồng bộ (TTS Synchronization)"
+            description="Module lồng tiếng giọng đọc AI (Google / Azure / ElevenLabs / FPT.AI) kèm căn chỉnh tốc độ và silence padding sẽ được kích hoạt trong Phase 3."
+            prevStep="translate"
+          />
+        )}
+        {currentStep === "export" && (
+          <StepPlaceholder
+            stepNumber={5}
+            title="Xuất bản Video & Phụ đề (FFmpeg Export)"
+            description="Module ghép video, burn sub và xuất chuẩn preset TikTok 9:16 / YouTube 16:9 sẽ được kích hoạt trong Phase 4."
+            prevStep="tts"
+          />
+        )}
+      </main>
+    </div>
   );
 }
