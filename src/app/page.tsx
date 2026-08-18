@@ -5,7 +5,10 @@ import { Header } from "@/components/Header";
 import { PipelineStepper } from "@/components/PipelineStepper";
 import { StepPrepare } from "@/components/StepPrepare";
 import { StepTranscribe } from "@/components/StepTranscribe";
-import { StepPlaceholder } from "@/components/StepPlaceholder";
+import { StepTranslate } from "@/components/StepTranslate";
+import { StepTTS } from "@/components/StepTTS";
+import { StepExport } from "@/components/StepExport";
+import { SettingsModal } from "@/components/SettingsModal";
 import { usePipelineStore } from "@/stores/usePipelineStore";
 import { sidecarApi, ProgressMessage } from "@/lib/api/sidecarClient";
 
@@ -41,31 +44,13 @@ export default function Home() {
       <main className="flex-1 p-6 overflow-y-auto">
         {currentStep === "prepare" && <StepPrepare />}
         {currentStep === "transcribe" && <StepTranscribe />}
-        {currentStep === "translate" && (
-          <StepPlaceholder
-            stepNumber={3}
-            title="Dịch thuật thông minh (LLM Translation)"
-            description="Module dịch thuật ngữ cảnh theo từng segment (OpenAI / Claude / Gemini / Google Translate) sẽ được kích hoạt trong Phase 2."
-            prevStep="transcribe"
-          />
-        )}
-        {currentStep === "tts" && (
-          <StepPlaceholder
-            stepNumber={4}
-            title="Lồng tiếng Audio Đồng bộ (TTS Synchronization)"
-            description="Module lồng tiếng giọng đọc AI (Google / Azure / ElevenLabs / FPT.AI) kèm căn chỉnh tốc độ và silence padding sẽ được kích hoạt trong Phase 3."
-            prevStep="translate"
-          />
-        )}
-        {currentStep === "export" && (
-          <StepPlaceholder
-            stepNumber={5}
-            title="Xuất bản Video & Phụ đề (FFmpeg Export)"
-            description="Module ghép video, burn sub và xuất chuẩn preset TikTok 9:16 / YouTube 16:9 sẽ được kích hoạt trong Phase 4."
-            prevStep="tts"
-          />
-        )}
+        {currentStep === "translate" && <StepTranslate />}
+        {currentStep === "tts" && <StepTTS />}
+        {currentStep === "export" && <StepExport />}
       </main>
+
+      {/* Global Settings Modal */}
+      <SettingsModal />
     </div>
   );
 }

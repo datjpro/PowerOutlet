@@ -1,8 +1,8 @@
 import asyncio
 import json
-from typing import Dict, List, Set
+from typing import Any, Dict, List, Optional, Set
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from sidecar.app.models.pipeline import ProgressMessage
+from sidecar.app.models.pipeline import JobStatus, ProgressMessage
 
 router = APIRouter(tags=["WebSocket"])
 
@@ -33,6 +33,41 @@ class ConnectionManager:
 
 
 ws_manager = ConnectionManager()
+
+
+def broadcast_progress(
+    job_id: str,
+    step: str,
+    progress: float,
+    message: str,
+    status: str = "processing",
+    data: Optional[Dict[str, Any]] = None,
+) -> None:
+    """Helper function to broadcast progress safely from sync or async contexts."""
+    job_status = (
+        JobStatus.COMPLETED
+        if status == "completed"
+        else JobStatus.FAILED
+        if status == "failed"
+        else JobStatus.PROCESSING
+    )
+    msg = ProgressMessage(
+        job_id=job_id,
+        step=step,
+        progress=float(progress),
+        message=message,
+        status=job_status,
+        data=data or {},
+    )
+    try:
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            asyncio.create_task(ws_manager.broadcast_progress(msg))
+        else:
+            loop.run_until_complete(ws_manager.broadcast_progress(msg))
+    except Exception:
+        # Fallback if no active loop in thread
+        pass
 
 
 @router.websocket("/ws")

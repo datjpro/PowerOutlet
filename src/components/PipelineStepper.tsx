@@ -3,7 +3,7 @@
 import React from "react";
 import { usePipelineStore } from "@/stores/usePipelineStore";
 import { PipelineStep } from "@/types/pipeline";
-import { CheckCircle2, FileVideo, Mic, Languages, Volume2, Film } from "lucide-react";
+import { Check, FileVideo, Mic, Languages, Volume2, Film } from "lucide-react";
 
 interface StepItem {
   id: PipelineStep;
@@ -13,11 +13,11 @@ interface StepItem {
 }
 
 const STEPS: StepItem[] = [
-  { id: "prepare", label: "1. Chuẩn bị", sub: "Nhập video / URL", icon: FileVideo },
+  { id: "prepare", label: "1. Chuẩn bị", sub: "Video / URL", icon: FileVideo },
   { id: "transcribe", label: "2. Nhận dạng", sub: "Whisper STT", icon: Mic },
-  { id: "translate", label: "3. Dịch thuật", sub: "LLM Context", icon: Languages },
-  { id: "tts", label: "4. Lồng tiếng", sub: "TTS Audio Sync", icon: Volume2 },
-  { id: "export", label: "5. Xuất bản", sub: "Muxing & SRT", icon: Film },
+  { id: "translate", label: "3. Dịch thuật", sub: "LLM / Google", icon: Languages },
+  { id: "tts", label: "4. Lồng tiếng", sub: "TTS & Sync", icon: Volume2 },
+  { id: "export", label: "5. Xuất bản", sub: "Muxing & Sub", icon: Film },
 ];
 
 export const PipelineStepper: React.FC = () => {
@@ -39,8 +39,8 @@ export const PipelineStepper: React.FC = () => {
   };
 
   return (
-    <div className="w-full bg-slate-900/40 border-b border-slate-800/80 px-6 py-3">
-      <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 overflow-x-auto pb-1">
+    <div className="w-full bg-[#0d0d11]/60 border-b border-zinc-800/80 px-6 py-2.5">
+      <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 overflow-x-auto pb-0.5">
         {STEPS.map((step, idx) => {
           const Icon = step.icon;
           const isActive = currentStep === step.id;
@@ -52,45 +52,45 @@ export const PipelineStepper: React.FC = () => {
               <button
                 onClick={() => canClick && setCurrentStep(step.id)}
                 disabled={!canClick}
-                className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all text-left flex-shrink-0 ${
+                className={`flex items-center gap-3 px-3.5 py-2 rounded-xl transition-all text-left flex-shrink-0 border ${
                   isActive
-                    ? "bg-blue-600/15 border border-blue-500/40 shadow-sm"
+                    ? "bg-zinc-800/90 border-blue-500/50 shadow-sm text-zinc-100"
                     : canClick
-                    ? "hover:bg-slate-800/60 border border-transparent cursor-pointer"
-                    : "opacity-40 border border-transparent cursor-not-allowed"
+                    ? "hover:bg-zinc-800/40 border-transparent text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                    : "opacity-40 border-transparent text-zinc-600 cursor-not-allowed"
                 }`}
               >
                 <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-semibold ${
+                  className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-semibold ${
                     isActive
-                      ? "bg-blue-500 text-white shadow-blue-500/20 shadow-md"
+                      ? "bg-blue-600 text-white shadow-sm"
                       : isPassed
-                      ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                      : "bg-slate-800 text-slate-400 border border-slate-700"
+                      ? "bg-emerald-600/20 text-emerald-400 border border-emerald-500/30"
+                      : "bg-zinc-800 text-zinc-400 border border-zinc-700"
                   }`}
                 >
-                  {isPassed ? <CheckCircle2 className="w-4 h-4" /> : <Icon className="w-4 h-4" />}
+                  {isPassed ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : <Icon className="w-3.5 h-3.5" />}
                 </div>
                 <div>
                   <div
-                    className={`text-xs font-medium ${
+                    className={`text-xs font-semibold ${
                       isActive
-                        ? "text-blue-300 font-semibold"
+                        ? "text-zinc-100"
                         : isPassed
-                        ? "text-slate-200"
-                        : "text-slate-400"
+                        ? "text-zinc-300"
+                        : "text-zinc-400"
                     }`}
                   >
                     {step.label}
                   </div>
-                  <div className="text-[10px] text-slate-500">{step.sub}</div>
+                  <div className="text-[10px] text-zinc-500 font-mono">{step.sub}</div>
                 </div>
               </button>
 
               {idx < STEPS.length - 1 && (
                 <div
-                  className={`h-0.5 flex-1 min-w-4 max-w-12 rounded transition-colors ${
-                    idx < currentIndex ? "bg-emerald-500/40" : "bg-slate-800"
+                  className={`h-0.5 flex-1 min-w-4 max-w-10 rounded transition-colors ${
+                    idx < currentIndex ? "bg-emerald-500/40" : "bg-zinc-800"
                   }`}
                 />
               )}

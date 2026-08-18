@@ -1,4 +1,4 @@
-import { Segment, WordTimestamp } from "@/types/pipeline";
+import { Segment, WordTimestamp, AppSettings, ExportPreset } from "@/types/pipeline";
 
 const BASE_URL = process.env.NEXT_PUBLIC_SIDECAR_URL || "http://127.0.0.1:8000/api";
 const WS_URL = process.env.NEXT_PUBLIC_SIDECAR_WS || "ws://127.0.0.1:8000/ws";
@@ -41,6 +41,92 @@ export interface ApiTranscribeResponse {
     words: WordTimestamp[];
   }[];
   message?: string;
+}
+
+export interface ApiTranslateSegment {
+  id: number;
+  start: number;
+  end: number;
+  original_text: string;
+  translated_text: string;
+}
+
+export interface ApiTranslatePayload {
+  segments: ApiTranslateSegment[];
+  source_language?: string;
+  target_language?: string;
+  provider?: string;
+  model_name?: string;
+  custom_prompt?: string;
+}
+
+export interface ApiTranslateResponse {
+  success: boolean;
+  job_id: string;
+  segments: ApiTranslateSegment[];
+  message?: string;
+}
+
+export interface ApiTTSPayload {
+  segments: ApiTranslateSegment[];
+  provider?: string;
+  voice_id?: string;
+  speed_rate?: number;
+  output_dir?: string;
+}
+
+export interface ApiTTSResponse {
+  success: boolean;
+  job_id: string;
+  full_audio_path: string;
+  segment_audios: {
+    id: number;
+    audio_path: string;
+    start: number;
+    end: number;
+    actual_duration: number;
+  }[];
+  message?: string;
+}
+
+export interface ApiTTSPreviewPayload {
+  text: string;
+  voice_id?: string;
+  speed_rate?: number;
+}
+
+export interface ApiTTSPreviewResponse {
+  success: boolean;
+  audio_path: string;
+  message?: string;
+}
+
+export interface ApiExportPayload {
+  video_path: string;
+  audio_path: string;
+  segments?: ApiTranslateSegment[];
+  preset?: ExportPreset;
+  burn_subtitles?: boolean;
+  duck_original_audio?: boolean;
+  duck_volume_percent?: number;
+  output_dir?: string;
+  output_path?: string;
+}
+
+export interface ApiExportResponse {
+  success: boolean;
+  job_id: string;
+  video_path: string;
+  srt_path?: string;
+  message?: string;
+}
+
+export interface ValidateDirectoryResponse {
+  valid: boolean;
+  exists: boolean;
+  writable: boolean;
+  path: string;
+  message: string;
 }
 
 export interface ProgressMessage {
@@ -94,6 +180,23 @@ export const sidecarApi = {
     }
   },
 
+  getSettings: () =>
+    request<AppSettings>("/settings", {
+      method: "GET",
+    }),
+
+  updateSettings: (payload: Partial<AppSettings>) =>
+    request<AppSettings>("/settings", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  validateDirectory: (directory_path: string) =>
+    request<ValidateDirectoryResponse>("/settings/validate-dir", {
+      method: "POST",
+      body: JSON.stringify({ directory_path }),
+    }),
+
   prepareMedia: (payload: ApiPreparePayload) =>
     request<ApiPrepareResponse>("/prepare", {
       method: "POST",
@@ -102,6 +205,30 @@ export const sidecarApi = {
 
   transcribeAudio: (payload: ApiTranscribePayload) =>
     request<ApiTranscribeResponse>("/transcribe", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  translateSegments: (payload: ApiTranslatePayload) =>
+    request<ApiTranslateResponse>("/translate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  synthesizeTTS: (payload: ApiTTSPayload) =>
+    request<ApiTTSResponse>("/tts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  previewSegment: (payload: ApiTTSPreviewPayload) =>
+    request<ApiTTSPreviewResponse>("/tts/preview-segment", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  exportVideo: (payload: ApiExportPayload) =>
+    request<ApiExportResponse>("/export", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

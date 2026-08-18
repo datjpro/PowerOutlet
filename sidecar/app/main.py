@@ -9,6 +9,7 @@ from sidecar.app.routers import (
     translate_router,
     tts_router,
     export_router,
+    settings_router,
     ws_router,
 )
 from sidecar.app.services.whisper_service import WhisperManager
@@ -52,6 +53,7 @@ app.add_middleware(
 
 # Register routers
 app.include_router(health_router, prefix="/api")
+app.include_router(settings_router, prefix="/api")
 app.include_router(prepare_router, prefix="/api")
 app.include_router(transcribe_router, prefix="/api")
 app.include_router(translate_router, prefix="/api")
