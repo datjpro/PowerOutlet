@@ -2,7 +2,7 @@ import json
 import os
 import shutil
 import subprocess
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 
 # Audio format required for faster-whisper STT
@@ -98,7 +98,6 @@ def get_media_metadata(file_path: str) -> Dict[str, Any]:
         data = json.loads(result.stdout)
         duration = float(data.get("format", {}).get("duration", 0.0) or 0.0)
         
-        # Look for video stream
         video_stream = next((s for s in data.get("streams", []) if s.get("codec_type") == "video"), None)
         width = int(video_stream.get("width", 0)) if video_stream else 0
         height = int(video_stream.get("height", 0)) if video_stream else 0
@@ -116,7 +115,6 @@ def get_media_metadata(file_path: str) -> Dict[str, Any]:
             "fps": fps,
         }
     except Exception:
-        # Fallback to duration only
         return {
             "duration": get_media_duration(file_path),
             "width": 0,
@@ -148,3 +146,77 @@ def get_media_duration(file_path: str) -> float:
         return float(result.stdout.strip())
     except Exception:
         return 0.0
+
+
+def change_audio_speed(input_audio: str, output_audio: str, speed_factor: float) -> bool:
+    """Changes tempo/speed of audio without altering pitch using FFmpeg atempo."""
+    ffmpeg = get_ffmpeg_path()
+    os.makedirs(os.path.dirname(os.path.abspath(output_audio)), exist_ok=True)
+
+    # atempo filter accepts values between 0.5 and 2.0
+    factor = max(0.5, min(2.0, speed_factor))
+    cmd = [
+        ffmpeg,
+        "-y",
+        "-i", input_audio,
+        "-filter:a", f"atempo={factor:.3f}",
+        "-vn",
+        output_audio,
+    ]
+    result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"FFmpeg change_audio_speed failed: {result.stderr}")
+    return True
+
+
+def create_silence_wav(duration_sec: float, output_wav: str, sample_rate: int = 24000) -> bool:
+    """Generates silent audio of exact duration in seconds."""
+    ffmpeg = get_ffmpeg_path()
+    os.makedirs(os.path.dirname(os.path.abspath(output_wav)), exist_ok=True)
+    dur = max(0.01, duration_sec)
+    cmd = [
+        ffmpeg,
+        "-y",
+        "-f", "lavfi",
+        "-i", f"anullsrc=r={sample_rate}:cl=mono",
+        "-t", f"{dur:.3f}",
+        "-c:a", "pcm_s16le",
+        output_wav,
+    ]
+    result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"FFmpeg create_silence_wav failed: {result.stderr}")
+    return True
+
+
+def concat_audio_files(file_list: List[str], output_wav: str) -> bool:
+    """Concatenates a list of audio files seamlessly using FFmpeg concat demuxer."""
+    ffmpeg = get_ffmpeg_path()
+    os.makedirs(os.path.dirname(os.path.abspath(output_wav)), exist_ok=True)
+    
+    list_file_path = output_wav + ".txt"
+    with open(list_file_path, "w", encoding="utf-8") as f:
+        for file in file_list:
+            escaped_path = file.replace("\\", "/")
+            f.write(f"file '{escaped_path}'\n")
+
+    cmd = [
+        ffmpeg,
+        "-y",
+        "-f", "concat",
+        "-safe", "0",
+        "-i", list_file_path,
+        "-c:a", "pcm_s16le",
+        output_wav,
+    ]
+    result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    
+    if os.path.exists(list_file_path):
+        try:
+            os.remove(list_file_path)
+        except Exception:
+            pass
+
+    if result.returncode != 0:
+        raise RuntimeError(f"FFmpeg concat_audio_files failed: {result.stderr}")
+    return True
