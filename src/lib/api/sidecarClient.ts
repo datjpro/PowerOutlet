@@ -69,13 +69,30 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
     return await res.json();
   } catch (err: any) {
-    console.error(`[API Error ${endpoint}]:`, err);
-    throw new Error(err.message || "Không thể kết nối đến Python Sidecar");
+    if (endpoint !== "/health") {
+      console.warn(`[API Warning ${endpoint}]:`, err?.message || err);
+    }
+    throw new Error(err?.message || "Không thể kết nối đến Python Sidecar");
   }
 }
 
 export const sidecarApi = {
-  checkHealth: () => request<{ status: string; version: string }>("/health", { method: "GET" }),
+  checkHealth: async (): Promise<{ status: string; version?: string; online: boolean }> => {
+    try {
+      const res = await fetch(`${BASE_URL}/health`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(3000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return { status: data.status || "ok", version: data.version, online: true };
+      }
+      return { status: "offline", online: false };
+    } catch {
+      return { status: "offline", online: false };
+    }
+  },
 
   prepareMedia: (payload: ApiPreparePayload) =>
     request<ApiPrepareResponse>("/prepare", {
@@ -94,6 +111,8 @@ export const sidecarApi = {
     onError?: (err: Event) => void
   ): (() => void) => {
     let ws: WebSocket | null = null;
+    let isClosed = false;
+
     try {
       ws = new WebSocket(WS_URL);
       ws.onmessage = (event) => {
@@ -101,18 +120,18 @@ export const sidecarApi = {
           const data: ProgressMessage = JSON.parse(event.data);
           onMessage(data);
         } catch (e) {
-          console.error("[WebSocket Parse Error]", e);
+          // ignore parse errors
         }
       };
       ws.onerror = (err) => {
-        console.warn("[WebSocket Error]", err);
-        if (onError) onError(err);
+        if (!isClosed && onError) onError(err);
       };
-    } catch (e) {
-      console.error("[WebSocket Init Error]", e);
+    } catch {
+      // ignore init errors when sidecar is offline
     }
 
     return () => {
+      isClosed = true;
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.close();
       }

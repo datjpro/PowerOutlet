@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { sidecarApi } from "@/lib/api/sidecarClient";
-import { Activity, Radio, Cpu, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { usePipelineStore } from "@/stores/usePipelineStore";
 
 export const Header: React.FC = () => {
@@ -10,21 +10,27 @@ export const Header: React.FC = () => {
   const { resetPipeline, isProcessing } = usePipelineStore();
 
   useEffect(() => {
-    const check = () => {
-      sidecarApi
-        .checkHealth()
-        .then(() => setIsOnline(true))
-        .catch(() => setIsOnline(false));
+    let mounted = true;
+
+    const check = async () => {
+      const res = await sidecarApi.checkHealth();
+      if (mounted) {
+        setIsOnline(res.online);
+      }
     };
+
     check();
-    const interval = setInterval(check, 8000);
-    return () => clearInterval(interval);
+    const interval = setInterval(check, 6000);
+    return () => {
+      mounted = false;
+      clearInterval(interval);
+    };
   }, []);
 
   return (
     <header className="h-14 border-b border-slate-800/80 bg-slate-900/60 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-30">
       <div className="flex items-center gap-3">
-        <div className="w-8 h-8 rounded-lg bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400 font-bold text-base shadow-sm">
+        <div className="w-8 h-8 rounded-lg bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400 font-bold text-base shadow-sm select-none">
           ⚡
         </div>
         <div>
@@ -45,7 +51,7 @@ export const Header: React.FC = () => {
             }
           }}
           disabled={isProcessing}
-          className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-md transition-colors disabled:opacity-40"
+          className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-md transition-colors disabled:opacity-40 cursor-pointer"
           title="Đặt lại pipeline"
         >
           <RotateCcw className="w-3.5 h-3.5" />
