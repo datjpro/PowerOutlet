@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { usePipelineStore } from "@/stores/usePipelineStore";
 import { sidecarApi } from "@/lib/api/sidecarClient";
 import {
@@ -32,12 +32,21 @@ export const StepPrepare: React.FC = () => {
     setError,
   } = usePipelineStore();
 
-  const [inputMode, setInputMode] = useState<"url" | "file">(
-    videoUrl ? "url" : "url"
-  );
-  const [urlInput, setUrlInput] = useState<string>(videoUrl || "");
-  const [fileInput, setFileInput] = useState<string>(videoPath || "");
+  const [inputMode, setInputMode] = useState<"url" | "file">("url");
+  const [urlInput, setUrlInput] = useState<string>("");
+  const [fileInput, setFileInput] = useState<string>("");
   const [videoTitle, setVideoTitle] = useState<string>("");
+
+  // Sync state from Zustand storage upon hydration / changes
+  useEffect(() => {
+    if (videoUrl) {
+      setUrlInput(videoUrl);
+      setInputMode("url");
+    } else if (videoPath) {
+      setFileInput(videoPath);
+      setInputMode("file");
+    }
+  }, [videoUrl, videoPath]);
 
   const handleStartPrepare = async () => {
     setError(null);

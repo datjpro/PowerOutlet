@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { usePipelineStore } from "@/stores/usePipelineStore";
 import { sidecarApi } from "@/lib/api/sidecarClient";
 import { Segment } from "@/types/pipeline";
@@ -43,6 +43,12 @@ export const StepTranscribe: React.FC = () => {
   const [selectedModel, setSelectedModel] = useState<string>(whisperModel || "large-v3-turbo");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [activeWordId, setActiveWordId] = useState<number | null>(null);
+
+  // Sync state from Zustand storage upon hydration / changes
+  useEffect(() => {
+    if (sourceLanguage) setSelectedLang(sourceLanguage);
+    if (whisperModel) setSelectedModel(whisperModel);
+  }, [sourceLanguage, whisperModel]);
 
   const handleStartTranscribe = async () => {
     if (!audioPath) {
