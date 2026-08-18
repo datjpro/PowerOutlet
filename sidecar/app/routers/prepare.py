@@ -17,10 +17,10 @@ async def prepare_media(request: PrepareRequest):
         raise HTTPException(status_code=400, detail="video_path hoặc url bắt buộc phải được cung cấp")
 
     job_id = str(uuid.uuid4())
-    output_dir = request.output_dir or os.path.join(os.getcwd(), "temp", job_id)
+    output_dir = os.path.abspath(os.path.normpath(request.output_dir or os.path.join(os.getcwd(), "temp", job_id)))
     os.makedirs(output_dir, exist_ok=True)
 
-    input_video = request.video_path
+    input_video = os.path.abspath(os.path.normpath(request.video_path)) if request.video_path else None
     video_title = None
 
     # Step 1: Download if URL is provided
@@ -61,7 +61,7 @@ async def prepare_media(request: PrepareRequest):
                 job_id,
                 progress_cb,
             )
-            input_video = downloaded_path
+            input_video = os.path.abspath(os.path.normpath(downloaded_path))
             video_title = meta.get("title")
         except Exception as e:
             await ws_manager.broadcast_progress(
@@ -89,7 +89,7 @@ async def prepare_media(request: PrepareRequest):
         )
     )
 
-    output_wav = os.path.join(output_dir, "audio_16k_mono.wav")
+    output_wav = os.path.abspath(os.path.normpath(os.path.join(output_dir, "audio_16k_mono.wav")))
     try:
         loop = asyncio.get_event_loop()
         await loop.run_in_executor(None, extract_audio_16k_mono, input_video, output_wav)
@@ -103,8 +103,8 @@ async def prepare_media(request: PrepareRequest):
                 message="Chuẩn bị dữ liệu và trích xuất âm thanh thành công",
                 status=JobStatus.COMPLETED,
                 data={
-                    "audio_path": os.path.abspath(output_wav),
-                    "video_path": os.path.abspath(input_video),
+                    "audio_path": output_wav,
+                    "video_path": input_video,
                     "duration": metadata.get("duration", 0.0),
                 },
             )
@@ -113,8 +113,8 @@ async def prepare_media(request: PrepareRequest):
         return PrepareResponse(
             success=True,
             job_id=job_id,
-            audio_path=os.path.abspath(output_wav),
-            video_path=os.path.abspath(input_video),
+            audio_path=output_wav,
+            video_path=input_video,
             duration=metadata.get("duration", 0.0),
             title=video_title,
             width=metadata.get("width"),

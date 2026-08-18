@@ -16,7 +16,7 @@ const SERVICES = [
   },
 ];
 
-const MAX_LOGS = 500;
+const MAX_LOGS = 600;
 const logs = {
   backend: [],
   frontend: [],
@@ -175,8 +175,8 @@ function render() {
 
   // Top Header Bar
   const title = " ⚡ VidTranslate Dev Runner (Split Dashboard) ";
-  const activeSrvName = SERVICES[activeIndex].id.toUpperCase();
-  const topInfo = ` [Đang chọn: ${activeSrvName}] `;
+  const activeSrvName = SERVICES[activeIndex].name.split("[")[0].trim();
+  const topInfo = ` [Đang chọn: ${activeSrvName} - Bấm 1/2 hoặc Tab để đổi] `;
   output += `\x1b[44m\x1b[37m\x1b[1m${title.padEnd(Math.max(0, cols - topInfo.length))}${topInfo}\x1b[0m\n`;
 
   SERVICES.forEach((srv, idx) => {
@@ -192,10 +192,10 @@ function render() {
         ? "\x1b[33m⟳ RESTARTING...\x1b[0m"
         : "\x1b[31m■ STOPPED\x1b[0m";
 
-    const focusBadge = isActive ? " \x1b[30m\x1b[43m ● ACTIVE (Bấm 'r' để Restart) \x1b[0m" : "";
+    const focusBadge = isActive ? " \x1b[30m\x1b[43m ● ĐANG CHỌN (Cuộn chuột/Lên/Xuống để xem log) \x1b[0m" : "";
 
-    const header = ` ${srv.name} [${statusBadge}]${focusBadge}`;
-    output += `${borderCol}┌─${header} ${"─".repeat(Math.max(0, cols - 45))}\x1b[0m\n`;
+    const header = ` [Phím ${idx + 1}] ${srv.name} [${statusBadge}]${focusBadge}`;
+    output += `${borderCol}┌─${header} ${"─".repeat(Math.max(0, cols - 50))}\x1b[0m\n`;
 
     const contentRows = Math.max(2, panelHeight - 2);
     const offset = scrollOffsets[srv.id];
@@ -218,7 +218,7 @@ function render() {
   // Bottom Interactive Guide Bar
   const footerTitle = " ⌨ PHÍM TẮT: ";
   const footerHelp =
-    "[↑/↓/Tab] Chọn ô  |  [r] Restart ô này  |  [x] Dừng  |  [s] Chạy lại  |  [c] Xóa log  |  [a] Restart cả 2  |  [PgUp/PgDn] Cuộn  |  [Ctrl+C] Thoát";
+    "[1 / 2 / Tab]: Đổi ô chọn  |  [Lăn chuột / ↑ / ↓]: Cuộn log  |  [r]: Restart ô này  |  [x]: Dừng  |  [s]: Bật  |  [c]: Xóa log  |  [Ctrl+C]: Thoát";
   const fullFooter = `${footerTitle}${footerHelp}`;
   output += `\x1b[100m\x1b[97m\x1b[1m${fullFooter.padEnd(cols)}\x1b[0m`;
 
@@ -240,16 +240,42 @@ if (process.stdin.isTTY) {
 
     const currentId = SERVICES[activeIndex].id;
 
-    if (key.name === "up") {
-      activeIndex = 0; // Select backend
-      render();
-    } else if (key.name === "down") {
-      activeIndex = 1; // Select frontend
-      render();
-    } else if (key.name === "tab") {
+    // Switch Active Window: Tab, 1, 2, Left, Right
+    if (key.name === "tab") {
       activeIndex = activeIndex === 0 ? 1 : 0;
       render();
-    } else if (key.name === "r") {
+    } else if (key.name === "1" || str === "1") {
+      activeIndex = 0; // Backend
+      render();
+    } else if (key.name === "2" || str === "2") {
+      activeIndex = 1; // Frontend
+      render();
+    } else if (key.name === "left" || key.name === "right") {
+      activeIndex = activeIndex === 0 ? 1 : 0;
+      render();
+    }
+    // Mouse Scroll & Arrow Up/Down: ONLY scroll logs of current window!
+    else if (key.name === "up") {
+      scrollOffsets[currentId] = Math.min(logs[currentId].length - 3, scrollOffsets[currentId] + 3);
+      render();
+    } else if (key.name === "down") {
+      scrollOffsets[currentId] = Math.max(0, scrollOffsets[currentId] - 3);
+      render();
+    } else if (key.name === "pageup") {
+      scrollOffsets[currentId] = Math.min(logs[currentId].length - 8, scrollOffsets[currentId] + 8);
+      render();
+    } else if (key.name === "pagedown") {
+      scrollOffsets[currentId] = Math.max(0, scrollOffsets[currentId] - 8);
+      render();
+    } else if (key.name === "home") {
+      scrollOffsets[currentId] = Math.max(0, logs[currentId].length - 10);
+      render();
+    } else if (key.name === "end") {
+      scrollOffsets[currentId] = 0;
+      render();
+    }
+    // Action shortcuts
+    else if (key.name === "r") {
       // Restart ONLY the selected process
       restartService(currentId);
     } else if (key.name === "x" || key.name === "k") {
@@ -268,18 +294,6 @@ if (process.stdin.isTTY) {
     } else if (key.name === "a") {
       // Restart ALL
       SERVICES.forEach((srv) => restartService(srv.id));
-    } else if (key.name === "pageup") {
-      scrollOffsets[currentId] = Math.min(logs[currentId].length - 5, scrollOffsets[currentId] + 5);
-      render();
-    } else if (key.name === "pagedown") {
-      scrollOffsets[currentId] = Math.max(0, scrollOffsets[currentId] - 5);
-      render();
-    } else if (key.name === "home") {
-      scrollOffsets[currentId] = Math.max(0, logs[currentId].length - 10);
-      render();
-    } else if (key.name === "end") {
-      scrollOffsets[currentId] = 0;
-      render();
     }
   });
 }

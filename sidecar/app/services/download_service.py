@@ -3,7 +3,6 @@ import re
 from typing import Any, Callable, Dict, Optional, Tuple
 import yt_dlp
 
-
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -11,7 +10,7 @@ DEFAULT_USER_AGENT = (
 
 
 def get_base_ydl_options() -> Dict[str, Any]:
-    """Returns resilient base options for yt-dlp to avoid HTTP 403 Forbidden."""
+    """Returns resilient base options for yt-dlp to avoid HTTP 403 Forbidden and Windows Errno 22."""
     return {
         "quiet": True,
         "no_warnings": True,
@@ -19,6 +18,9 @@ def get_base_ydl_options() -> Dict[str, Any]:
         "geo_bypass": True,
         "retries": 3,
         "fragment_retries": 3,
+        "windowsfilenames": True,
+        "restrictfilenames": True,
+        "nopart": True,  # Disable .part temporary files to prevent Windows Errno 22 file locking
         "http_headers": {
             "User-Agent": DEFAULT_USER_AGENT,
             "Accept": "*/*",
@@ -59,11 +61,12 @@ def download_video(
     progress_callback: Optional[Callable[[float, str], None]] = None,
 ) -> Tuple[str, Dict[str, Any]]:
     """
-    Downloads a video from URL to the target directory with anti-403 retry strategy.
+    Downloads a video from URL to the target directory with anti-403 & Windows Errno 22 safe handling.
     Returns (downloaded_video_filepath, metadata_dict).
     """
-    os.makedirs(output_dir, exist_ok=True)
-    out_template = os.path.join(output_dir, f"{job_id}_video.%(ext)s")
+    clean_output_dir = os.path.abspath(os.path.normpath(output_dir))
+    os.makedirs(clean_output_dir, exist_ok=True)
+    out_template = os.path.join(clean_output_dir, f"{job_id}_video.%(ext)s")
 
     def ydl_hook(d: Dict[str, Any]) -> None:
         if progress_callback and d.get("status") == "downloading":
@@ -89,21 +92,16 @@ def download_video(
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=True)
-            filename = ydl.prepare_filename(info)
-            base, _ = os.path.splitext(filename)
-            if os.path.exists(f"{base}.mp4"):
-                filename = f"{base}.mp4"
-
+            filename = _resolve_downloaded_file(clean_output_dir, job_id, ydl.prepare_filename(info))
             meta = {
                 "title": info.get("title", "Untitled Video"),
                 "duration": float(info.get("duration", 0.0) or 0.0),
                 "thumbnail": info.get("thumbnail"),
                 "uploader": info.get("uploader", "Unknown"),
-                "filepath": os.path.abspath(filename),
+                "filepath": filename,
             }
-            return os.path.abspath(filename), meta
+            return filename, meta
     except Exception as first_err:
-        # Fallback with generic stream format if first attempt encounters format/client restriction
         print(f"[download_service] First download attempt failed ({first_err}), retrying with fallback format...")
         if progress_callback:
             progress_callback(15.0, "Đang thử lại với luồng tương thích thay thế...")
@@ -116,18 +114,30 @@ def download_video(
         })
         with yt_dlp.YoutubeDL(fallback_opts) as ydl_fallback:
             info = ydl_fallback.extract_info(url, download=True)
-            filename = ydl_fallback.prepare_filename(info)
-            base, _ = os.path.splitext(filename)
-            for ext in [".mp4", ".mkv", ".webm"]:
-                if os.path.exists(f"{base}{ext}"):
-                    filename = f"{base}{ext}"
-                    break
-
+            filename = _resolve_downloaded_file(clean_output_dir, job_id, ydl_fallback.prepare_filename(info))
             meta = {
                 "title": info.get("title", "Untitled Video"),
                 "duration": float(info.get("duration", 0.0) or 0.0),
                 "thumbnail": info.get("thumbnail"),
                 "uploader": info.get("uploader", "Unknown"),
-                "filepath": os.path.abspath(filename),
+                "filepath": filename,
             }
-            return os.path.abspath(filename), meta
+            return filename, meta
+
+
+def _resolve_downloaded_file(output_dir: str, job_id: str, default_filename: str) -> str:
+    """Finds the actual downloaded media file in output_dir by matching the job_id prefix."""
+    if os.path.exists(default_filename):
+        return os.path.abspath(default_filename)
+
+    base, _ = os.path.splitext(default_filename)
+    for ext in [".mp4", ".mkv", ".webm", ".mov", ".m4a", ".mp3"]:
+        if os.path.exists(f"{base}{ext}"):
+            return os.path.abspath(f"{base}{ext}")
+
+    # Fallback search by prefix in directory
+    for f in os.listdir(output_dir):
+        if f.startswith(f"{job_id}_video") and not f.endswith(".part") and not f.endswith(".ytdl"):
+            return os.path.abspath(os.path.join(output_dir, f))
+
+    return os.path.abspath(default_filename)
