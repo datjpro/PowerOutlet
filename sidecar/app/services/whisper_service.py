@@ -12,6 +12,7 @@ class WhisperManager:
         self.current_model_size: Optional[str] = None
         self.device: str = os.getenv("WHISPER_DEVICE", "auto")
         self.compute_type: str = os.getenv("WHISPER_COMPUTE_TYPE", "default")
+        self.cpu_threads: int = min(os.cpu_count() or 4, 8)
         self._resolve_device()
 
     def _resolve_device(self) -> None:
@@ -36,24 +37,25 @@ class WhisperManager:
         return cls._instance
 
     def load_model(self, model_size: str = "large-v3-turbo") -> None:
-        """Loads Whisper model once into memory if not already loaded or size changed."""
+        """Loads Whisper model once into memory with CPU multi-threading optimization."""
         if self.model is not None and self.current_model_size == model_size:
             return
 
         try:
             from faster_whisper import WhisperModel
-            print(f"[WhisperManager] Loading model '{model_size}' on {self.device} ({self.compute_type})...")
+            print(f"[WhisperManager] Loading model '{model_size}' on {self.device} ({self.compute_type}) with {self.cpu_threads} CPU threads...")
             self.model = WhisperModel(
                 model_size_or_path=model_size,
                 device=self.device,
                 compute_type=self.compute_type,
+                cpu_threads=self.cpu_threads,
+                num_workers=2,
             )
             self.current_model_size = model_size
-            print(f"[WhisperManager] Model '{model_size}' loaded successfully.")
+            print(f"[WhisperManager] Model '{model_size}' ready in memory.")
         except Exception as e:
-            # If CUDA fails, fallback to CPU
             if self.device == "cuda":
-                print(f"[WhisperManager] CUDA load failed: {e}. Falling back to CPU with int8...")
+                print(f"[WhisperManager] CUDA load failed: {e}. Falling back to CPU with int8 and {self.cpu_threads} threads...")
                 self.device = "cpu"
                 self.compute_type = "int8"
                 from faster_whisper import WhisperModel
@@ -61,8 +63,11 @@ class WhisperManager:
                     model_size_or_path=model_size,
                     device="cpu",
                     compute_type="int8",
+                    cpu_threads=self.cpu_threads,
+                    num_workers=2,
                 )
                 self.current_model_size = model_size
+                print(f"[WhisperManager] Model '{model_size}' loaded on CPU successfully.")
             else:
                 print(f"[WhisperManager] Failed to load model {model_size}: {e}")
                 raise
@@ -81,11 +86,11 @@ class WhisperManager:
         """
         if self.model is None or self.current_model_size != model_size:
             if progress_callback:
-                progress_callback(5.0, f"Đang tải model Whisper ({model_size})...", None)
+                progress_callback(5.0, f"Đang nạp model Whisper ({model_size}) vào RAM...", None)
             self.load_model(model_size)
 
         if progress_callback:
-            progress_callback(10.0, "Bắt đầu nhận diện giọng nói...", None)
+            progress_callback(10.0, "Bắt đầu quét và nhận diện âm thanh...", None)
 
         try:
             segments_raw, info = self.model.transcribe(
@@ -94,6 +99,7 @@ class WhisperManager:
                 word_timestamps=True,
                 vad_filter=True,
                 vad_parameters=dict(min_silence_duration_ms=500),
+                beam_size=3,  # Optimized beam size for high speed & accuracy balance
             )
             # Trigger generator evaluation to verify device execution
             return self._process_segments(segments_raw, info, progress_callback)
@@ -106,13 +112,14 @@ class WhisperManager:
                 self.model = None  # Force reload
                 self.load_model(model_size)
                 if progress_callback:
-                    progress_callback(10.0, "Chuyển sang xử lý trên CPU (int8)...", None)
+                    progress_callback(10.0, f"Chuyển sang CPU ({self.cpu_threads} threads, int8)...", None)
                 segments_raw, info = self.model.transcribe(
                     audio_path,
                     language=language,
                     word_timestamps=True,
                     vad_filter=True,
                     vad_parameters=dict(min_silence_duration_ms=500),
+                    beam_size=3,
                 )
                 return self._process_segments(segments_raw, info, progress_callback)
             else:
@@ -151,11 +158,11 @@ class WhisperManager:
                 current_pct = min(98.0, 10.0 + (seg.end / total_duration) * 88.0)
                 progress_callback(
                     round(current_pct, 1),
-                    f"Đang nhận diện: đoạn {idx + 1} ({round(seg.start, 1)}s - {round(seg.end, 1)}s)",
+                    f"Đang nhận diện: đoạn #{idx + 1} ({round(seg.start, 1)}s - {round(seg.end, 1)}s)",
                     segment_obj,
                 )
 
         if progress_callback:
-            progress_callback(100.0, f"Nhận diện hoàn tất {len(segments)} đoạn thoại", None)
+            progress_callback(100.0, f"Hoàn tất nhận diện {len(segments)} đoạn phụ đề", None)
 
         return detected_language, total_duration, segments

@@ -191,11 +191,12 @@ export const StepTranscribe: React.FC = () => {
               disabled={isProcessing}
               className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500/80 transition-colors font-mono"
             >
-              <option value="large-v3-turbo">large-v3-turbo (Tối ưu tốc độ & Độ chuẩn cao - Khuyên dùng)</option>
-              <option value="large-v3">large-v3 (Chính xác cao nhất - Yêu cầu VRAM/RAM lớn)</option>
-              <option value="medium">medium (Cân bằng tốt)</option>
-              <option value="base">base (Nhẹ, tốc độ nhanh)</option>
-              <option value="tiny">tiny (Siêu nhẹ, dùng test)</option>
+              <option value="base">base (~140MB - Siêu nhanh, nhận diện trong vài giây)</option>
+              <option value="small">small (~460MB - Nhanh & chuẩn tốt cho CPU)</option>
+              <option value="medium">medium (~1.5GB - Chuẩn cao)</option>
+              <option value="large-v3-turbo">large-v3-turbo (~1.6GB - Chuẩn cao nhất, tải lần đầu)</option>
+              <option value="large-v3">large-v3 (~3.0GB - Model đầy đủ, cần nhiều VRAM/RAM)</option>
+              <option value="tiny">tiny (~75MB - Siêu nhẹ, chỉ để kiểm thử)</option>
             </select>
           </div>
         </div>
