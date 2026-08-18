@@ -4,12 +4,6 @@
   "version": "0.1.0",
   "scripts": {
     "dev:all": "node scripts/dev.mjs",
-    "dev:pm2": "pm2 start ecosystem.config.cjs && pm2 monit",
-    "pm2:start": "pm2 start ecosystem.config.cjs",
-    "pm2:monit": "pm2 monit",
-    "pm2:stop": "pm2 stop all",
-    "pm2:delete": "pm2 delete all",
-    "pm2:logs": "pm2 logs",
     "dev": "next dev",
     "sidecar": "python -m uvicorn sidecar.app.main:app --host 127.0.0.1 --port 8000 --reload",
     "build": "next build",
@@ -34,7 +28,6 @@
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "autoprefixer": "^10.5.4",
-    "pm2": "^7.0.3",
     "postcss": "^8.5.26",
     "tailwindcss": "^3.4.19",
     "typescript": "^5.8.2"
