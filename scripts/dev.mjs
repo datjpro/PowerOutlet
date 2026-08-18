@@ -1,25 +1,22 @@
 import { spawn } from "node:child_process";
 import readline from "node:readline";
 
-// Configuration
 const SERVICES = [
   {
     id: "backend",
-    name: "BACKEND (FastAPI Sidecar - http://127.0.0.1:8000)",
-    color: "\x1b[32m", // Green
+    name: "BACKEND [FastAPI Sidecar - http://127.0.0.1:8000]",
     command: "python",
     args: ["-m", "uvicorn", "sidecar.app.main:app", "--host", "127.0.0.1", "--port", "8000", "--reload"],
   },
   {
     id: "frontend",
-    name: "FRONTEND (Next.js App - http://localhost:3000)",
-    color: "\x1b[36m", // Cyan
+    name: "FRONTEND [Next.js App - http://localhost:3000]",
     command: "pnpm",
     args: ["run", "dev"],
   },
 ];
 
-const MAX_LOGS = 600;
+const MAX_LOGS = 500;
 const logs = {
   backend: [],
   frontend: [],
@@ -34,14 +31,13 @@ let activeIndex = 0; // 0 = backend, 1 = frontend
 let isExiting = false;
 const processes = [];
 
-// Enter Alternate Screen & Hide Cursor
+// Enter alternate screen buffer & hide cursor
 process.stdout.write("\x1b[?1049h\x1b[?25l");
 
 function cleanup() {
   if (isExiting) return;
   isExiting = true;
 
-  // Kill child processes
   for (const proc of processes) {
     try {
       if (process.platform === "win32" && proc.pid) {
@@ -54,7 +50,6 @@ function cleanup() {
     }
   }
 
-  // Restore terminal screen and cursor
   process.stdout.write("\x1b[?25h\x1b[?1049l");
   process.exit(0);
 }
@@ -69,7 +64,7 @@ function appendLog(serviceId, text) {
   if (!text) return;
   const lines = text.toString().split(/\r?\n/);
   for (const line of lines) {
-    if (line === "") continue;
+    if (!line && line.length === 0) continue;
     logs[serviceId].push(line);
     if (logs[serviceId].length > MAX_LOGS) {
       logs[serviceId].shift();
@@ -80,6 +75,7 @@ function appendLog(serviceId, text) {
 
 function startServices() {
   SERVICES.forEach((srv) => {
+    appendLog(srv.id, `\x1b[36m[System] Đang khởi động ${srv.name}...\x1b[0m`);
     try {
       const proc = spawn(srv.command, srv.args, {
         stdio: ["pipe", "pipe", "pipe"],
@@ -108,31 +104,28 @@ function startServices() {
 function render() {
   if (isExiting) return;
 
-  const cols = process.stdout.columns || 100;
-  const rows = process.stdout.rows || 30;
+  const cols = Math.max(60, process.stdout.columns || 100);
+  const rows = Math.max(16, process.stdout.rows || 30);
 
-  // Header height: 2, Footer: 2
-  const availableRows = Math.max(10, rows - 4);
+  const availableRows = rows - 3;
   const panelHeight = Math.floor(availableRows / 2);
 
-  let output = "\x1b[H"; // Move to (0,0)
+  let output = "\x1b[H"; // Move cursor to (0,0)
 
-  // Top Global Header
-  const title = " ⚡ VidTranslate Dev Runner (Dual Split-Screen) ";
-  const help = " [↑/↓] Chuyển cửa sổ | [PgUp/PgDn] Cuộn | [Ctrl+C] Thoát ";
+  // Header
+  const title = " ⚡ VidTranslate Dev Runner ";
+  const help = " [↑/↓] Chọn cửa sổ | [PgUp/PgDn] Cuộn log | [Ctrl+C] Thoát ";
   output += `\x1b[44m\x1b[37m\x1b[1m${title.padEnd(Math.max(0, cols - help.length))}${help}\x1b[0m\n`;
 
   SERVICES.forEach((srv, idx) => {
     const isActive = activeIndex === idx;
     const srvLogs = logs[srv.id];
-    const borderCol = isActive ? "\x1b[1m\x1b[33m" : "\x1b[90m"; // Yellow border if active, else Gray
-    const activeBadge = isActive ? " \x1b[30m\x1b[43m ĐANG CHỌN (ACTIVE) \x1b[0m" : "";
+    const borderCol = isActive ? "\x1b[1m\x1b[33m" : "\x1b[90m";
+    const statusText = isActive ? " \x1b[30m\x1b[43m ● ĐANG THEO DÕI \x1b[0m" : "";
 
-    // Panel Header Bar
-    const headerTitle = ` 📦 [${idx + 1}] ${srv.name}${activeBadge}`;
-    output += `${borderCol}┌─${headerTitle} ${"─".repeat(Math.max(0, cols - 30))}\x1b[0m\n`;
+    const header = ` ${srv.name}${statusText}`;
+    output += `${borderCol}┌─${header} ${"─".repeat(Math.max(0, cols - 30))}\x1b[0m\n`;
 
-    // Calculate visible log rows
     const contentRows = Math.max(2, panelHeight - 2);
     const offset = scrollOffsets[srv.id];
     const totalLines = srvLogs.length;
@@ -142,10 +135,11 @@ function render() {
     const visibleLines = srvLogs.slice(startIdx, endIdx);
 
     for (let r = 0; r < contentRows; r++) {
-      const line = visibleLines[r] || "";
-      const cleanLength = line.replace(/\x1b\[[0-9;]*m/g, "").length;
-      const padLength = Math.max(0, cols - 4 - cleanLength);
-      output += `${borderCol}│\x1b[0m ${line}${" ".repeat(padLength)} ${borderCol}│\x1b[0m\n`;
+      const rawLine = visibleLines[r] || "";
+      // Strip ANSI escape codes to measure visible text width accurately
+      const cleanLine = rawLine.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "");
+      const pad = Math.max(0, cols - 4 - cleanLine.length);
+      output += `${borderCol}│\x1b[0m ${rawLine}${" ".repeat(pad)} ${borderCol}│\x1b[0m\n`;
     }
 
     output += `${borderCol}└${"─".repeat(Math.max(0, cols - 2))}┘\x1b[0m\n`;
@@ -154,7 +148,7 @@ function render() {
   process.stdout.write(output);
 }
 
-// Keyboard navigation
+// Enable raw mode for keyboard navigation
 if (process.stdin.isTTY) {
   process.stdin.setRawMode(true);
   readline.emitKeypressEvents(process.stdin);
