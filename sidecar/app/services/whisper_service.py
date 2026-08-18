@@ -77,6 +77,7 @@ class WhisperManager:
         """
         Transcribes audio file and returns detected language, duration, and segments with word timestamps.
         Emits progress via progress_callback as segments are yielded.
+        Includes automatic CPU fallback if CUDA DLLs are missing at runtime.
         """
         if self.model is None or self.current_model_size != model_size:
             if progress_callback:
@@ -86,14 +87,43 @@ class WhisperManager:
         if progress_callback:
             progress_callback(10.0, "Bắt đầu nhận diện giọng nói...", None)
 
-        segments_raw, info = self.model.transcribe(
-            audio_path,
-            language=language,
-            word_timestamps=True,
-            vad_filter=True,
-            vad_parameters=dict(min_silence_duration_ms=500),
-        )
+        try:
+            segments_raw, info = self.model.transcribe(
+                audio_path,
+                language=language,
+                word_timestamps=True,
+                vad_filter=True,
+                vad_parameters=dict(min_silence_duration_ms=500),
+            )
+            # Trigger generator evaluation to verify device execution
+            return self._process_segments(segments_raw, info, progress_callback)
+        except RuntimeError as err:
+            err_msg = str(err)
+            if self.device == "cuda" and ("cublas" in err_msg.lower() or "cudnn" in err_msg.lower() or "cuda" in err_msg.lower()):
+                print(f"[WhisperManager] CUDA execution failed ({err_msg}). Falling back to CPU (int8)...")
+                self.device = "cpu"
+                self.compute_type = "int8"
+                self.model = None  # Force reload
+                self.load_model(model_size)
+                if progress_callback:
+                    progress_callback(10.0, "Chuyển sang xử lý trên CPU (int8)...", None)
+                segments_raw, info = self.model.transcribe(
+                    audio_path,
+                    language=language,
+                    word_timestamps=True,
+                    vad_filter=True,
+                    vad_parameters=dict(min_silence_duration_ms=500),
+                )
+                return self._process_segments(segments_raw, info, progress_callback)
+            else:
+                raise
 
+    def _process_segments(
+        self,
+        segments_raw,
+        info,
+        progress_callback: Optional[Callable[[float, str, Optional[TranscribeSegment]], None]] = None,
+    ) -> Tuple[str, float, List[TranscribeSegment]]:
         total_duration = max(info.duration, 0.001)
         detected_language = info.language
 
