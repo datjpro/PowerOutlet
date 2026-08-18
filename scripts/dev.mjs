@@ -27,28 +27,47 @@ const scrollOffsets = {
   frontend: 0,
 };
 
+const serviceState = {
+  backend: { proc: null, status: "stopped" },
+  frontend: { proc: null, status: "stopped" },
+};
+
 let activeIndex = 0; // 0 = backend, 1 = frontend
 let isExiting = false;
-const processes = [];
 
 // Enter alternate screen buffer & hide cursor
 process.stdout.write("\x1b[?1049h\x1b[?25l");
+
+function killProcess(proc, callback) {
+  if (!proc) {
+    if (callback) callback();
+    return;
+  }
+  try {
+    if (process.platform === "win32" && proc.pid) {
+      const killer = spawn("taskkill", ["/pid", proc.pid.toString(), "/f", "/t"], { shell: true });
+      killer.on("close", () => {
+        if (callback) callback();
+      });
+      killer.on("error", () => {
+        if (callback) callback();
+      });
+    } else {
+      proc.kill("SIGINT");
+      if (callback) callback();
+    }
+  } catch {
+    if (callback) callback();
+  }
+}
 
 function cleanup() {
   if (isExiting) return;
   isExiting = true;
 
-  for (const proc of processes) {
-    try {
-      if (process.platform === "win32" && proc.pid) {
-        spawn("taskkill", ["/pid", proc.pid.toString(), "/f", "/t"], { shell: true });
-      } else if (proc) {
-        proc.kill("SIGINT");
-      }
-    } catch {
-      // Ignore cleanup error
-    }
-  }
+  SERVICES.forEach((srv) => {
+    killProcess(serviceState[srv.id].proc);
+  });
 
   process.stdout.write("\x1b[?25h\x1b[?1049l");
   process.exit(0);
@@ -73,32 +92,73 @@ function appendLog(serviceId, text) {
   render();
 }
 
-function startServices() {
-  SERVICES.forEach((srv) => {
-    appendLog(srv.id, `\x1b[36m[System] Đang khởi động ${srv.name}...\x1b[0m`);
-    try {
-      const proc = spawn(srv.command, srv.args, {
-        stdio: ["pipe", "pipe", "pipe"],
-        shell: true,
-        env: { ...process.env, PYTHONUNBUFFERED: "1", FORCE_COLOR: "1" },
-      });
+function startService(serviceId) {
+  const srv = SERVICES.find((s) => s.id === serviceId);
+  if (!srv) return;
 
-      proc.stdout.on("data", (d) => appendLog(srv.id, d));
-      proc.stderr.on("data", (d) => appendLog(srv.id, d));
+  serviceState[serviceId].status = "running";
+  appendLog(serviceId, `\x1b[36m[System] Đang khởi động ${srv.name}...\x1b[0m`);
 
-      proc.on("error", (err) => {
-        appendLog(srv.id, `\x1b[31m[LỖI KHỞI ĐỘNG]: ${err.message}\x1b[0m`);
-      });
+  try {
+    const proc = spawn(srv.command, srv.args, {
+      stdio: ["pipe", "pipe", "pipe"],
+      shell: true,
+      env: { ...process.env, PYTHONUNBUFFERED: "1", FORCE_COLOR: "1" },
+    });
 
-      proc.on("close", (code) => {
+    proc.stdout.on("data", (d) => appendLog(srv.id, d));
+    proc.stderr.on("data", (d) => appendLog(srv.id, d));
+
+    proc.on("error", (err) => {
+      serviceState[srv.id].status = "error";
+      appendLog(srv.id, `\x1b[31m[LỖI KHỞI ĐỘNG]: ${err.message}\x1b[0m`);
+      render();
+    });
+
+    proc.on("close", (code) => {
+      if (serviceState[srv.id].status !== "restarting") {
+        serviceState[srv.id].status = "stopped";
         appendLog(srv.id, `\x1b[33m[Tiến trình đã dừng với mã: ${code}]\x1b[0m`);
-      });
+      }
+      render();
+    });
 
-      processes.push(proc);
-    } catch (err) {
-      appendLog(srv.id, `\x1b[31m[SPAWN ERROR]: ${err.message}\x1b[0m`);
-    }
+    serviceState[serviceId].proc = proc;
+  } catch (err) {
+    serviceState[serviceId].status = "error";
+    appendLog(serviceId, `\x1b[31m[SPAWN ERROR]: ${err.message}\x1b[0m`);
+  }
+  render();
+}
+
+function restartService(serviceId) {
+  const srv = SERVICES.find((s) => s.id === serviceId);
+  if (!srv) return;
+
+  appendLog(serviceId, `\x1b[33m[System] Đang khởi động lại ${srv.name} (phím 'r')...\x1b[0m`);
+  serviceState[serviceId].status = "restarting";
+  render();
+
+  const currentProc = serviceState[serviceId].proc;
+  serviceState[serviceId].proc = null;
+
+  killProcess(currentProc, () => {
+    setTimeout(() => {
+      startService(serviceId);
+    }, 600);
   });
+}
+
+function stopService(serviceId) {
+  const srv = SERVICES.find((s) => s.id === serviceId);
+  if (!srv) return;
+
+  appendLog(serviceId, `\x1b[31m[System] Đang dừng tiến trình ${srv.name} (phím 'x')...\x1b[0m`);
+  serviceState[serviceId].status = "stopped";
+  const currentProc = serviceState[serviceId].proc;
+  serviceState[serviceId].proc = null;
+  killProcess(currentProc);
+  render();
 }
 
 function render() {
@@ -112,19 +172,28 @@ function render() {
 
   let output = "\x1b[H"; // Move cursor to (0,0)
 
-  // Header
+  // Header Bar
   const title = " ⚡ VidTranslate Dev Runner ";
-  const help = " [↑/↓] Chọn cửa sổ | [PgUp/PgDn] Cuộn log | [Ctrl+C] Thoát ";
+  const help = " [↑/↓] Chọn cửa sổ | [r] Restart tiến trình này | [c] Xóa log | [Ctrl+C] Thoát ";
   output += `\x1b[44m\x1b[37m\x1b[1m${title.padEnd(Math.max(0, cols - help.length))}${help}\x1b[0m\n`;
 
   SERVICES.forEach((srv, idx) => {
     const isActive = activeIndex === idx;
     const srvLogs = logs[srv.id];
     const borderCol = isActive ? "\x1b[1m\x1b[33m" : "\x1b[90m";
-    const statusText = isActive ? " \x1b[30m\x1b[43m ● ĐANG THEO DÕI \x1b[0m" : "";
 
-    const header = ` ${srv.name}${statusText}`;
-    output += `${borderCol}┌─${header} ${"─".repeat(Math.max(0, cols - 30))}\x1b[0m\n`;
+    const st = serviceState[srv.id].status;
+    const statusBadge =
+      st === "running"
+        ? "\x1b[32m● RUNNING\x1b[0m"
+        : st === "restarting"
+        ? "\x1b[33m⟳ RESTARTING...\x1b[0m"
+        : "\x1b[31m■ STOPPED\x1b[0m";
+
+    const focusBadge = isActive ? " \x1b[30m\x1b[43m ĐANG CHỌN (Bấm 'r' để Restart riêng) \x1b[0m" : "";
+
+    const header = ` ${srv.name} [${statusBadge}]${focusBadge}`;
+    output += `${borderCol}┌─${header} ${"─".repeat(Math.max(0, cols - 40))}\x1b[0m\n`;
 
     const contentRows = Math.max(2, panelHeight - 2);
     const offset = scrollOffsets[srv.id];
@@ -136,7 +205,6 @@ function render() {
 
     for (let r = 0; r < contentRows; r++) {
       const rawLine = visibleLines[r] || "";
-      // Strip ANSI escape codes to measure visible text width accurately
       const cleanLine = rawLine.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "");
       const pad = Math.max(0, cols - 4 - cleanLine.length);
       output += `${borderCol}│\x1b[0m ${rawLine}${" ".repeat(pad)} ${borderCol}│\x1b[0m\n`;
@@ -161,6 +229,8 @@ if (process.stdin.isTTY) {
       return;
     }
 
+    const currentId = SERVICES[activeIndex].id;
+
     if (key.name === "up") {
       activeIndex = 0; // Select backend
       render();
@@ -170,21 +240,36 @@ if (process.stdin.isTTY) {
     } else if (key.name === "tab") {
       activeIndex = activeIndex === 0 ? 1 : 0;
       render();
+    } else if (key.name === "r") {
+      // Restart ONLY the selected process
+      restartService(currentId);
+    } else if (key.name === "x" || key.name === "k") {
+      // Stop ONLY the selected process
+      stopService(currentId);
+    } else if (key.name === "s") {
+      // Start the selected process
+      if (serviceState[currentId].status === "stopped") {
+        startService(currentId);
+      }
+    } else if (key.name === "c") {
+      // Clear log of the selected process
+      logs[currentId] = [];
+      scrollOffsets[currentId] = 0;
+      render();
+    } else if (key.name === "a") {
+      // Restart ALL
+      SERVICES.forEach((srv) => restartService(srv.id));
     } else if (key.name === "pageup") {
-      const srvId = SERVICES[activeIndex].id;
-      scrollOffsets[srvId] = Math.min(logs[srvId].length - 5, scrollOffsets[srvId] + 5);
+      scrollOffsets[currentId] = Math.min(logs[currentId].length - 5, scrollOffsets[currentId] + 5);
       render();
     } else if (key.name === "pagedown") {
-      const srvId = SERVICES[activeIndex].id;
-      scrollOffsets[srvId] = Math.max(0, scrollOffsets[srvId] - 5);
+      scrollOffsets[currentId] = Math.max(0, scrollOffsets[currentId] - 5);
       render();
     } else if (key.name === "home") {
-      const srvId = SERVICES[activeIndex].id;
-      scrollOffsets[srvId] = Math.max(0, logs[srvId].length - 10);
+      scrollOffsets[currentId] = Math.max(0, logs[currentId].length - 10);
       render();
     } else if (key.name === "end") {
-      const srvId = SERVICES[activeIndex].id;
-      scrollOffsets[srvId] = 0;
+      scrollOffsets[currentId] = 0;
       render();
     }
   });
@@ -192,5 +277,6 @@ if (process.stdin.isTTY) {
 
 process.stdout.on("resize", render);
 
-startServices();
+// Start all services on launch
+SERVICES.forEach((srv) => startService(srv.id));
 render();
