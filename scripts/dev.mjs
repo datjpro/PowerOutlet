@@ -14,12 +14,12 @@ const SERVICES = [
     id: "frontend",
     name: "FRONTEND (Next.js App - http://localhost:3000)",
     color: "\x1b[36m", // Cyan
-    command: process.platform === "win32" ? "npx.cmd" : "npx",
-    args: ["next", "dev"],
+    command: "pnpm",
+    args: ["run", "dev"],
   },
 ];
 
-const MAX_LOGS = 500;
+const MAX_LOGS = 600;
 const logs = {
   backend: [],
   frontend: [],
@@ -44,9 +44,9 @@ function cleanup() {
   // Kill child processes
   for (const proc of processes) {
     try {
-      if (process.platform === "win32") {
-        spawn("taskkill", ["/pid", proc.pid.toString(), "/f", "/t"]);
-      } else {
+      if (process.platform === "win32" && proc.pid) {
+        spawn("taskkill", ["/pid", proc.pid.toString(), "/f", "/t"], { shell: true });
+      } else if (proc) {
         proc.kill("SIGINT");
       }
     } catch {
@@ -66,9 +66,10 @@ process.on("exit", () => {
 });
 
 function appendLog(serviceId, text) {
+  if (!text) return;
   const lines = text.toString().split(/\r?\n/);
   for (const line of lines) {
-    if (!line.trim() && line === "") continue;
+    if (line === "") continue;
     logs[serviceId].push(line);
     if (logs[serviceId].length > MAX_LOGS) {
       logs[serviceId].shift();
@@ -79,23 +80,28 @@ function appendLog(serviceId, text) {
 
 function startServices() {
   SERVICES.forEach((srv) => {
-    const proc = spawn(srv.command, srv.args, {
-      stdio: ["pipe", "pipe", "pipe"],
-      env: { ...process.env, PYTHONUNBUFFERED: "1", FORCE_COLOR: "1" },
-    });
+    try {
+      const proc = spawn(srv.command, srv.args, {
+        stdio: ["pipe", "pipe", "pipe"],
+        shell: true,
+        env: { ...process.env, PYTHONUNBUFFERED: "1", FORCE_COLOR: "1" },
+      });
 
-    proc.stdout.on("data", (d) => appendLog(srv.id, d));
-    proc.stderr.on("data", (d) => appendLog(srv.id, d));
+      proc.stdout.on("data", (d) => appendLog(srv.id, d));
+      proc.stderr.on("data", (d) => appendLog(srv.id, d));
 
-    proc.on("error", (err) => {
-      appendLog(srv.id, `\x1b[31m[LỖI KHỞI ĐỘNG]: ${err.message}\x1b[0m`);
-    });
+      proc.on("error", (err) => {
+        appendLog(srv.id, `\x1b[31m[LỖI KHỞI ĐỘNG]: ${err.message}\x1b[0m`);
+      });
 
-    proc.on("close", (code) => {
-      appendLog(srv.id, `\x1b[33m[Tiến trình đã dừng với mã: ${code}]\x1b[0m`);
-    });
+      proc.on("close", (code) => {
+        appendLog(srv.id, `\x1b[33m[Tiến trình đã dừng với mã: ${code}]\x1b[0m`);
+      });
 
-    processes.push(proc);
+      processes.push(proc);
+    } catch (err) {
+      appendLog(srv.id, `\x1b[31m[SPAWN ERROR]: ${err.message}\x1b[0m`);
+    }
   });
 }
 
@@ -114,7 +120,7 @@ function render() {
   // Top Global Header
   const title = " ⚡ VidTranslate Dev Runner (Dual Split-Screen) ";
   const help = " [↑/↓] Chuyển cửa sổ | [PgUp/PgDn] Cuộn | [Ctrl+C] Thoát ";
-  output += `\x1b[44m\x1b[37m\x1b[1m${title.padEnd(cols - help.length)}${help}\x1b[0m\n`;
+  output += `\x1b[44m\x1b[37m\x1b[1m${title.padEnd(Math.max(0, cols - help.length))}${help}\x1b[0m\n`;
 
   SERVICES.forEach((srv, idx) => {
     const isActive = activeIndex === idx;
@@ -127,7 +133,7 @@ function render() {
     output += `${borderCol}┌─${headerTitle} ${"─".repeat(Math.max(0, cols - 30))}\x1b[0m\n`;
 
     // Calculate visible log rows
-    const contentRows = panelHeight - 2;
+    const contentRows = Math.max(2, panelHeight - 2);
     const offset = scrollOffsets[srv.id];
     const totalLines = srvLogs.length;
 
@@ -137,13 +143,12 @@ function render() {
 
     for (let r = 0; r < contentRows; r++) {
       const line = visibleLines[r] || "";
-      // Strip control chars for length calculation
-      const cleanLine = line.replace(/\x1b\[[0-9;]*m/g, "");
-      const truncated = line.length > cols - 4 ? line.slice(0, cols + 20) : line;
-      output += `${borderCol}│\x1b[0m ${truncated.padEnd(cols - 3)}\n`;
+      const cleanLength = line.replace(/\x1b\[[0-9;]*m/g, "").length;
+      const padLength = Math.max(0, cols - 4 - cleanLength);
+      output += `${borderCol}│\x1b[0m ${line}${" ".repeat(padLength)} ${borderCol}│\x1b[0m\n`;
     }
 
-    output += `${borderCol}└${"─".repeat(cols - 2)}┘\x1b[0m\n`;
+    output += `${borderCol}└${"─".repeat(Math.max(0, cols - 2))}┘\x1b[0m\n`;
   });
 
   process.stdout.write(output);
@@ -155,6 +160,8 @@ if (process.stdin.isTTY) {
   readline.emitKeypressEvents(process.stdin);
 
   process.stdin.on("keypress", (str, key) => {
+    if (!key) return;
+
     if (key.ctrl && key.name === "c") {
       cleanup();
       return;
