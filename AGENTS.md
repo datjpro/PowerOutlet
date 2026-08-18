@@ -1,4 +1,4 @@
-# AGENTS.md — VidTranslate Desktop
+# AGENTS.md — PowerOutlet Desktop
 
 > This file is the "constitution" for any AI agent (Claude Code, Cursor, Copilot...) working
 > on this repo. Read it carefully before generating code. If there's a conflict between a
@@ -9,7 +9,7 @@
 
 ## 1. Project Overview
 
-**Name:** VidTranslate Desktop
+**Name:** PowerOutlet Desktop
 **Description:** Desktop app that helps creators localize Chinese/international videos into
 Vietnamese (transcription → translation → dubbing) for TikTok / YouTube / YouTube Shorts.
 

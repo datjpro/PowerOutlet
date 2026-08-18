@@ -39,6 +39,7 @@ test-assets/
 # Environment files
 .env
 .env*.local
+config.json
 
 # Editor directories and files
 .vscode/*
